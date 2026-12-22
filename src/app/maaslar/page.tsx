@@ -585,7 +585,6 @@ function EmployeeDetailRow({
     .filter((e) => e.type === "bonus" || e.type === "expense" || e.type === "other")
     .reduce((s, e) => s + e.amount, 0);
   const totalDeduc = empExtras.filter(e => e.type === "deduction").reduce((s, e) => s + e.amount, 0);
-  const contentAprv = sumApprovedContentExpenses(contentExpenses, employee.id, month);
   const contentPayroll = sumPayrollSettledContentExpenses(contentExpenses, employee.id, month);
   const plannedOut  = plannedPayrollPlusApprovedContent(employee, month, advances, salaryExtras, paymentStatuses, contentExpenses);
   const paidOut     = totalCashOutPaidForMonth(employee, month, advances, salaryExtras, paymentStatuses, contentExpenses);
