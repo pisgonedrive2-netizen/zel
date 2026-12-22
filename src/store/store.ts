@@ -4691,18 +4691,21 @@ export function calcPayrollPayoutDue(
   if (!isPayrollActive(employee, month)) {
     return sumApprovedContentExpenses(contentExpenses, employee.id, month);
   }
-  const net = calcNetPayable(employee, month, advances, extras, paymentStatuses);
-  const payrollContent = sumPayrollSettledContentExpenses(
+  const plan = buildPayrollLinePlan(
+    employee,
+    month,
+    advances,
+    extras,
+    contentExpenses,
+    paymentStatuses,
+  );
+  const planned = plan.reduce((s, l) => s + l.amountUsd, 0);
+  const pendingUnsettled = sumApprovedContentExpenses(
     contentExpenses,
     employee.id,
     month,
   );
-  const pendingApproved = sumApprovedContentExpenses(
-    contentExpenses,
-    employee.id,
-    month,
-  );
-  return net + payrollContent + pendingApproved;
+  return planned + pendingUnsettled;
 }
 
 /** Planlanan ay çıkışı — `calcPayrollPayoutDue` ile aynı. */

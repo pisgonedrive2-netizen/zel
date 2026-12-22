@@ -8,7 +8,7 @@ import {
   autoAdvanceCutId,
   effectiveAdvanceCutForMonth,
 } from "@/lib/advance-repay";
-import type { Employee, SalaryExtra } from "@/store/store";
+import { calcOpenAdvanceBalance, type Employee, type SalaryExtra } from "@/store/store";
 
 const ponpon: Employee = {
   id: "c5fba5c8-a7ec-49be-84a5-31b10bb08309",
@@ -49,6 +49,36 @@ describe("advance plan notes", () => {
 });
 
 describe("propagateAdvanceCutsForEmployee", () => {
+  it("Ponpon Kas 2026: $4000 açılış, Ekim sonu $3500 açık, Kas $400 → $3100", () => {
+    const extras: SalaryExtra[] = [
+      {
+        id: "se-ponpon-adv-2026-09",
+        employeeId: ponpon.id,
+        month: "2026-09",
+        amount: 100,
+        description: "Avans",
+        type: "deduction",
+      },
+    ];
+    const emp = {
+      ...ponpon,
+      initialAdvance: 4000,
+      notes: encodeAdvanceOverrideInNotes(
+        encodeAdvanceOverrideInNotes(
+          encodeAdvancePlanInNotes("", 100, "2026-10"),
+          "2026-10",
+          400,
+        ),
+        "2026-11",
+        400,
+      ),
+    };
+    const out = propagateAdvanceCutsForEmployee(extras, emp, "2026-11");
+    expect(calcOpenAdvanceBalance(emp, "2026-10", out)).toBe(3500);
+    expect(calcOpenAdvanceBalance(emp, "2026-11", out)).toBe(3100);
+    expect(out.find((e) => e.month === "2026-11")?.amount).toBe(400);
+  });
+
   it("honors per-month override cut", () => {
     const withOverride = {
       ...ponpon,

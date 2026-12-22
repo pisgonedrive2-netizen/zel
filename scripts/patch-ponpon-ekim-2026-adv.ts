@@ -14,6 +14,7 @@ import {
 const PONPON_ID = "c5fba5c8-a7ec-49be-84a5-31b10bb08309";
 const EKIM = "2026-10";
 const EKIM_CUT = 400;
+/** Tarihsel Ekim patch; güncel bakiye: `patch-ponpon-kasim-2026-adv.ts` ($4000 açılış). */
 const INITIAL_ADVANCE = 2500;
 const JULY_EXTRA_ID = "se-ponpon-adv-2026-07";
 

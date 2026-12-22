@@ -76,6 +76,8 @@ import {
   buildPayrollPaymentLines,
   formatPayrollLineStatusSummary,
   payrollPaymentPhase,
+  sumUnpaidPayrollLines,
+  type PayrollLineItem,
 } from "@/lib/payroll-lines";
 import { reloadStreamerExpensesFromServer } from "@/lib/reload-streamer-expenses";
 import {
@@ -1429,7 +1431,9 @@ function StreamerDashboardInner({ section, me, user, isAdminView }: StreamerDash
   // ── Maaş hesapları ──
   const active     = isPayrollActive(me, month);
   const baseSalary = me.baseSalary;
-  const empExtras  = salaryExtras.filter(e => e.employeeId === me.id && e.month === month);
+  const empExtras  = salaryExtras.filter(
+    (e) => e.employeeId === me.id && e.month === month && !e.contentExpenseId,
+  );
   const empAdv     = advances.filter(a => a.employeeId === me.id && a.month === month);
   const rent       = active ? getRentForMonth(me, month, salaryExtras) : 0;
   const rentFromExtrasOnly = empExtras.filter(e => e.type === "rent").reduce((s, e) => s + e.amount, 0);
@@ -1440,6 +1444,14 @@ function StreamerDashboardInner({ section, me, user, isAdminView }: StreamerDash
   const advTaken   = empAdv.reduce((s, a) => s + a.amount, 0);
 
   const net          = calcNetPayable(me, month, advances, salaryExtras, paymentStatuses);
+  const totalHakedis = plannedPayrollPlusApprovedContent(
+    me,
+    month,
+    advances,
+    salaryExtras,
+    paymentStatuses,
+    contentExpenses,
+  );
   const openAdvNow   = calcOpenAdvanceBalance(me, month, salaryExtras);
   const repaidTotal  = calcAdvanceRepaid(me.id, "9999-12", salaryExtras);
   const monthStatus  = paymentStatuses.find(p => p.employeeId === me.id && p.month === month);
@@ -1460,6 +1472,18 @@ function StreamerDashboardInner({ section, me, user, isAdminView }: StreamerDash
   const paymentPhase = payrollPaymentPhase(payrollLines);
   const paid         = paymentPhase === "full";
   const partialPay   = paymentPhase === "partial";
+  const unpaidPayroll = sumUnpaidPayrollLines(payrollLines);
+  const payrollLineGroups = useMemo(() => {
+    const salary: PayrollLineItem[] = [];
+    const content: PayrollLineItem[] = [];
+    const deduction: PayrollLineItem[] = [];
+    for (const line of payrollLines) {
+      if (line.kind === "content_payroll") content.push(line);
+      else if (line.kind === "deduction") deduction.push(line);
+      else salary.push(line);
+    }
+    return { salary, content, deduction };
+  }, [payrollLines]);
 
   // ── İçerik harcamaları ──
   // Geri çekilenler soft-clear edilene kadar görünür; sonra yalnızca Orkun arşivinde.
@@ -1477,7 +1501,6 @@ function StreamerDashboardInner({ section, me, user, isAdminView }: StreamerDash
     [myPending, month]
   );
   const myMonthContentAprv = sumApprovedContentExpenses(contentExpenses, me.id, month);
-  const myMonthPlanOut     = plannedPayrollPlusApprovedContent(me, month, advances, salaryExtras, paymentStatuses, contentExpenses);
   const myMonthPaidOut     = totalCashOutPaidForMonth(me, month, advances, salaryExtras, paymentStatuses, contentExpenses);
   const myExpensesForMonth = useMemo(
     () => myExpenses.filter((e) => e.month === month),
@@ -2269,14 +2292,15 @@ function StreamerDashboardInner({ section, me, user, isAdminView }: StreamerDash
         <Card className="gap-2 py-5 border-emerald-200/70 bg-emerald-50/25 dark:border-emerald-500/40 dark:bg-emerald-950/35">
           <CardHeader className="pb-0">
             <CardTitle className="text-xs font-medium text-emerald-900/80 dark:text-emerald-200 uppercase tracking-wide flex items-center gap-1.5">
-              <Receipt size={12} /> Bu Ay Ödenen Toplam
+              <Receipt size={12} /> Bu Ay Toplam Hakediş
             </CardTitle>
           </CardHeader>
           <CardContent className="pb-0">
-            <p className="text-2xl font-bold tabular-nums text-emerald-900 dark:text-emerald-100">{fmt(myMonthPaidOut)}</p>
-            <p className="text-[11px] text-muted-foreground mt-1" title="Net maaş + onaylı içerik harcaması">
-              Plan: {fmt(myMonthPlanOut)}
-              {myMonthContentAprv > 0 && <> · İçerik {fmt(myMonthContentAprv)}</>}
+            <p className="text-2xl font-bold tabular-nums text-emerald-900 dark:text-emerald-100">{fmt(totalHakedis)}</p>
+            <p className="text-[11px] text-muted-foreground mt-1" title="Maaş + kira + kesinti/avans + bordroya işlenmiş içerik + onaylı bekleyen içerik">
+              Maaş neti {fmt(net)}
+              {myMonthPaidOut > 0 && <> · Ödenen {fmt(myMonthPaidOut)}</>}
+              {myMonthContentAprv > 0 && <> · Onaylı içerik (bekleyen) {fmt(myMonthContentAprv)}</>}
             </p>
           </CardContent>
         </Card>
@@ -2321,97 +2345,151 @@ function StreamerDashboardInner({ section, me, user, isAdminView }: StreamerDash
                 )}
               </CardDescription>
             </CardHeader>
-            <CardContent>
-              <div className="space-y-2">
-                <Row label="Temel maaş" value={fmt(baseSalary)} positive />
-                {rent > 0 && (
-                  <Row
-                    label="Kira Desteği"
-                    value={`+ ${fmt(rent)}`}
-                    positive
-                    sub={
-                      rentFromExtrasOnly === 0 && me.rentSupport > 0
-                        ? `${monthLabel(month)} · sözleşme tutarı (kalem henüz oluşturulmadı)`
-                        : `${monthLabel(month)} kira ödemesi`
-                    }
-                  />
-                )}
-                {bonus > 0 && <Row label="Prim / Bonus" value={`+ ${fmt(bonus)}`} positive />}
-                {exp > 0   && <Row label="Ekstra Ödeme" value={`+ ${fmt(exp)}`} positive />}
-                {empDeductions.map((d) => (
-                  <Row
-                    key={d.id}
-                    label={/avans/i.test(d.description) ? "Avans kesintisi" : "Kesinti"}
-                    value={`− ${fmt(d.amount)}`}
-                    negative
-                    sub={d.description}
-                  />
-                ))}
-                {advTaken > 0 && <Row label="Bu Ay Alınan Avans" value={`− ${fmt(advTaken)}`} negative />}
-                <Separator className="my-2" />
-                <Row label="Net ödenecek (maaş)" value={fmt(net)} bold />
-                {active && payrollLines.length > 0 && (
-                  <div className="mt-3 space-y-1.5 rounded-lg border border-border/60 bg-muted/25 px-3 py-2.5">
-                    <p className="text-[10px] font-semibold uppercase tracking-wide text-muted-foreground mb-1">
-                      Ödeme durumu (kalem bazlı)
+            <CardContent className="space-y-5">
+              {active && (
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                  {[
+                    { label: "Maaş neti", value: fmt(net) },
+                    { label: "Toplam hakediş", value: fmt(totalHakedis) },
+                    {
+                      label: paid ? "Ödendi" : "Ödenecek",
+                      value: paid ? fmt(myMonthPaidOut) : fmt(unpaidPayroll + myMonthContentAprv),
+                      emphasis: true,
+                    },
+                    {
+                      label: "Açık avans (ay sonu)",
+                      value: openAdvNow > 0 ? fmt(openAdvNow) : "—",
+                      amber: openAdvNow > 0,
+                    },
+                  ].map((s) => (
+                    <div
+                      key={s.label}
+                      className="rounded-lg border border-border/70 bg-muted/20 px-3 py-2.5"
+                    >
+                      <p className="text-[10px] uppercase tracking-wide text-muted-foreground">{s.label}</p>
+                      <p
+                        className={`text-sm font-semibold tabular-nums mt-0.5 ${
+                          s.amber ? "text-amber-800 dark:text-amber-200" : "text-foreground"
+                        }`}
+                      >
+                        {s.value}
+                      </p>
+                    </div>
+                  ))}
+                </div>
+              )}
+
+              {!active && (
+                <p className="text-sm text-muted-foreground">
+                  Bu ay için bordro kaydı yok. Bordro {monthLabel(me.payrollStartMonth)} itibariyle başlar.
+                </p>
+              )}
+
+              {active && payrollLines.length > 0 ? (
+                <div className="rounded-xl border border-border/60 bg-muted/15 divide-y divide-border/50">
+                  <div className="px-3 py-2.5">
+                    <p className="text-xs font-semibold text-foreground">Bordro dökümü</p>
+                    <p className="text-[11px] text-muted-foreground mt-0.5">
+                      Ödeme kalemleri · {formatPayrollLineStatusSummary(payrollLines)}
                     </p>
-                    {payrollLines.map((line) => (
-                      <div key={line.lineId} className="flex justify-between gap-3 text-xs">
-                        <span className="text-muted-foreground truncate">{line.label}</span>
-                        <span className="shrink-0 inline-flex items-center gap-1.5">
-                          <span className="tabular-nums font-medium">{fmt(line.amountUsd)}</span>
-                          {line.paid ? (
-                            <CheckCircle2 size={12} className="text-green-600" />
-                          ) : (
-                            <Clock size={12} className="text-amber-600" />
-                          )}
-                        </span>
-                      </div>
-                    ))}
                   </div>
-                )}
-                {month === "2026-05" && empDeductions.some((d) => /plan geçişi/i.test(d.description)) && (
-                  <p className="text-[11px] text-muted-foreground rounded-md border border-border/60 bg-muted/30 px-2.5 py-2 leading-relaxed">
-                    Mayıs plan geçişi: yarım dönem maaş kesintisi (
-                    {fmt(empDeductions.find((d) => /plan geçişi/i.test(d.description))?.amount ?? 1500)}
-                    ) + tam kira ile birlikte{" "}
-                    <strong>1 Haziran 2026</strong>&apos;da toplam {fmt(2000)} ödendi. Bu tutar içerik
-                    harcaması değildir; maaş bordrosu satırıdır.
-                  </p>
-                )}
-                {active && !paid && !partialPay && (
-                  <p className="text-[11px] text-muted-foreground">
-                    {payrollDueCaption(month, me.paymentDay)}
-                  </p>
-                )}
-                {(myMonthContentAprv > 0 || myMonthPaidOut > net) && (
-                  <div className="pt-2 mt-1 border-t border-border/50 space-y-1 text-xs">
-                    <div className="flex justify-between gap-4">
-                      <span className="text-muted-foreground">Onaylı içerik (bu ay)</span>
-                      <span className="tabular-nums font-medium text-violet-700 dark:text-violet-300">{myMonthContentAprv > 0 ? fmt(myMonthContentAprv) : "—"}</span>
-                    </div>
-                    <div className="flex justify-between gap-4">
-                      <span className="text-muted-foreground">Plan toplamı</span>
-                      <span className="tabular-nums font-semibold">{fmt(myMonthPlanOut)}</span>
-                    </div>
-                    <div className="flex justify-between gap-4">
-                      <span className="text-muted-foreground">Ödenen toplam</span>
-                      <span className="tabular-nums font-bold text-green-700 dark:text-green-400">{fmt(myMonthPaidOut)}</span>
-                    </div>
+                  <div className="px-3 py-3 space-y-4">
+                    <PayrollLineGroup title="Maaş ve kira" lines={payrollLineGroups.salary} />
+                    <PayrollLineGroup title="Maaşa yazılı içerik" lines={payrollLineGroups.content} />
+                    <PayrollLineGroup title="Kesintiler" lines={payrollLineGroups.deduction} negative />
                   </div>
-                )}
-              </div>
+                  <div className="px-3 py-2.5 bg-muted/25 flex flex-wrap items-center justify-between gap-2 text-xs">
+                    <span className="text-muted-foreground">Kalem toplamı (bu ay)</span>
+                    <span className="font-semibold tabular-nums">
+                      {fmt(payrollLines.reduce((s, l) => s + l.amountUsd, 0))}
+                    </span>
+                  </div>
+                </div>
+              ) : active ? (
+                <div className="space-y-2 rounded-xl border border-border/60 bg-muted/10 px-3 py-3">
+                  <Row label="Temel maaş" value={fmt(baseSalary)} positive />
+                  {rent > 0 && (
+                    <Row
+                      label="Kira desteği"
+                      value={`+ ${fmt(rent)}`}
+                      positive
+                      sub={
+                        rentFromExtrasOnly === 0 && me.rentSupport > 0
+                          ? "Sözleşme tutarı"
+                          : `${monthLabel(month)} kira`
+                      }
+                    />
+                  )}
+                  {bonus > 0 && <Row label="Prim / bonus" value={`+ ${fmt(bonus)}`} positive />}
+                  {exp > 0 && <Row label="Ekstra ödeme" value={`+ ${fmt(exp)}`} positive />}
+                  {empDeductions.map((d) => (
+                    <Row
+                      key={d.id}
+                      label={/avans/i.test(d.description) ? "Avans kesintisi" : "Kesinti"}
+                      value={`− ${fmt(d.amount)}`}
+                      negative
+                      sub={d.description}
+                    />
+                  ))}
+                  {advTaken > 0 && <Row label="Bu ay alınan avans" value={`− ${fmt(advTaken)}`} negative />}
+                </div>
+              ) : null}
+
+              {active && myMonthContentAprv > 0 && (
+                <div className="rounded-lg border border-violet-200/80 bg-violet-50/40 dark:border-violet-500/35 dark:bg-violet-950/25 px-3 py-2.5 text-xs">
+                  <div className="flex justify-between gap-3">
+                    <span className="text-violet-900 dark:text-violet-100 font-medium">
+                      Onaylı içerik (henüz bordroya yazılmadı)
+                    </span>
+                    <span className="tabular-nums font-semibold text-violet-800 dark:text-violet-200">
+                      + {fmt(myMonthContentAprv)}
+                    </span>
+                  </div>
+                  <p className="text-[11px] text-muted-foreground mt-1">
+                    Toplam hakedişe eklenir; maaş ödemesiyle birlikte veya sonrasında ödenir.
+                  </p>
+                </div>
+              )}
+
+              {month === "2026-05" && empDeductions.some((d) => /plan geçişi/i.test(d.description)) && (
+                <p className="text-[11px] text-muted-foreground rounded-md border border-border/60 bg-muted/30 px-2.5 py-2 leading-relaxed">
+                  Mayıs plan geçişi: yarım dönem maaş kesintisi (
+                  {fmt(empDeductions.find((d) => /plan geçişi/i.test(d.description))?.amount ?? 1500)}
+                  ) + tam kira ile birlikte <strong>1 Haziran 2026</strong>&apos;da toplam {fmt(2000)} ödendi.
+                </p>
+              )}
+
+              {active && !paid && !partialPay && (
+                <p className="text-[11px] text-muted-foreground">{payrollDueCaption(month, me.paymentDay)}</p>
+              )}
+
+              {active && myMonthPaidOut > 0 && (
+                <p className="text-xs text-green-800 dark:text-green-300">
+                  Bu ay kasadan / bordro ile ödenen: <strong className="tabular-nums">{fmt(myMonthPaidOut)}</strong>
+                </p>
+              )}
 
               {(openAdvNow > 0 || repaidTotal > 0) && (
-                <div className="mt-5 px-4 py-3 rounded-lg border border-amber-200 bg-amber-50/40 dark:border-amber-500/40 dark:bg-amber-950/30">
-                  <p className="text-xs font-semibold text-amber-900 dark:text-amber-100 mb-1 flex items-center gap-1.5">
-                    <AlertCircle size={12} /> Avans Durumu
+                <div className="px-4 py-3 rounded-lg border border-amber-200 bg-amber-50/40 dark:border-amber-500/40 dark:bg-amber-950/30">
+                  <p className="text-xs font-semibold text-amber-900 dark:text-amber-100 mb-2 flex items-center gap-1.5">
+                    <AlertCircle size={12} /> Avans özeti
                   </p>
-                  <p className="text-xs text-amber-800 dark:text-amber-200/90 leading-relaxed">
-                    Açılış bakiyesi: <span className="font-semibold tabular-nums">{fmt(me.initialAdvance)}</span> ·
-                    {" "}Şimdiye kadar ödenen: <span className="font-semibold tabular-nums">{fmt(repaidTotal)}</span> ·
-                    {" "}Kalan: <span className="font-bold tabular-nums">{fmt(openAdvNow)}</span>
-                  </p>
+                  <dl className="grid grid-cols-1 sm:grid-cols-3 gap-2 text-xs">
+                    <div>
+                      <dt className="text-muted-foreground">Kayıtlı açılış</dt>
+                      <dd className="font-semibold tabular-nums">{fmt(me.initialAdvance)}</dd>
+                    </div>
+                    <div>
+                      <dt className="text-muted-foreground">Toplam geri ödeme</dt>
+                      <dd className="font-semibold tabular-nums">{fmt(repaidTotal)}</dd>
+                    </div>
+                    <div>
+                      <dt className="text-muted-foreground">{monthLabel(month)} sonu kalan</dt>
+                      <dd className="font-bold tabular-nums text-amber-900 dark:text-amber-100">
+                        {fmt(openAdvNow)}
+                      </dd>
+                    </div>
+                  </dl>
                 </div>
               )}
 
@@ -4335,6 +4413,46 @@ function StreamerNotificationsSection({ userId }: { userId: string }) {
 }
 
 // ── Row helper ───────────────────────────────────────────────────────────
+function PayrollLineGroup({
+  title,
+  lines,
+  negative,
+}: {
+  title: string;
+  lines: PayrollLineItem[];
+  negative?: boolean;
+}) {
+  if (lines.length === 0) return null;
+  const subtotal = lines.reduce((s, l) => s + l.amountUsd, 0);
+  return (
+    <div className="space-y-1.5">
+      <div className="flex items-center justify-between gap-2">
+        <p className="text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">{title}</p>
+        <p className={`text-[11px] font-semibold tabular-nums ${negative ? "text-red-600" : "text-foreground"}`}>
+          {negative ? `− ${fmt(Math.abs(subtotal))}` : fmt(subtotal)}
+        </p>
+      </div>
+      {lines.map((line) => (
+        <div key={line.lineId} className="flex justify-between gap-3 text-xs pl-1">
+          <span className="text-muted-foreground truncate" title={line.label}>
+            {line.label}
+          </span>
+          <span className="shrink-0 inline-flex items-center gap-1.5">
+            <span className={`tabular-nums font-medium ${negative ? "text-red-600" : ""}`}>
+              {negative ? `− ${fmt(Math.abs(line.amountUsd))}` : fmt(line.amountUsd)}
+            </span>
+            {line.paid ? (
+              <CheckCircle2 size={12} className="text-green-600" />
+            ) : (
+              <Clock size={12} className="text-amber-600" />
+            )}
+          </span>
+        </div>
+      ))}
+    </div>
+  );
+}
+
 function Row({ label, value, bold, positive, negative, sub }: {
   label: string; value: string; bold?: boolean; positive?: boolean; negative?: boolean; sub?: string;
 }) {

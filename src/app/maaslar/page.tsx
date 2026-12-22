@@ -2114,7 +2114,7 @@ export default function MaaslarPage() {
           <table className="w-full text-sm">
             <thead>
               <tr className="border-b border-border bg-muted/30">
-                {["","Ad / Takma Ad","Rol","Tip","Sözleşme maaşı","Kira (ay)","Açık avans","Ödeme günü","Bordro başl.","Net ödenecek","Onaylı içerik","Ödeme planı","Ödenen","Cüzdan","Durum",""].map((h, i) => (
+                {["","Ad / Takma Ad","Rol","Tip","Sözleşme maaşı","Kira (ay)","Açık avans (ay sonu)","Ödeme günü","Bordro başl.","Net ödenecek","Onaylı içerik","Ödeme planı","Ödenen","Cüzdan","Durum",""].map((h, i) => (
                   <th key={i} className="px-3 py-2.5 text-left text-xs font-medium text-muted-foreground uppercase tracking-wide whitespace-nowrap">{h}</th>
                 ))}
               </tr>
