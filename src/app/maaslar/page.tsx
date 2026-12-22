@@ -27,6 +27,7 @@ import {
   isUnsettledApprovedContent,
   isKasaSettled,
   isAwaitingContentExpenseReview,
+  isPayrollLinkedContentExpense,
 } from "@/lib/content-expense";
 import { effectiveAdvanceCutForMonth } from "@/lib/advance-repay";
 import { ContentExpensesBulkModal } from "@/components/content-expenses-bulk-modal";
@@ -653,8 +654,17 @@ function EmployeeDetailRow({
   const pendingContentTotal = monthPendingContentExpenses.reduce((s, e) => s + e.amountUsd, 0);
   const hasManyContent = monthContentExpenses.length > CONTENT_INLINE_MAX;
   const isHeavyCard = hasManyContent || hasManyPayrollLines;
-  const payableContentCount = monthContentExpenses.filter(isUnsettledApprovedContent).length;
-  const payableContentTotal = monthContentExpenses.filter(isUnsettledApprovedContent).reduce((s, e) => s + e.amountUsd, 0);
+  /** Kasadan ödeme — bordroya yazılmış kalemler hariç (maaş ödemesi / Ödeme kalemleri). */
+  const kasaPayableContent = monthContentExpenses.filter(
+    (e) =>
+      isUnsettledApprovedContent(e) &&
+      !isPayrollLinkedContentExpense(e, salaryExtras),
+  );
+  const payableContentCount = kasaPayableContent.length;
+  const payableContentTotal = kasaPayableContent.reduce((s, e) => s + e.amountUsd, 0);
+  const payrollLinkedContentTotal = monthContentExpenses
+    .filter((e) => isPayrollLinkedContentExpense(e, salaryExtras))
+    .reduce((s, e) => s + e.amountUsd, 0);
 
   const payContentFromKasaBulk = (
     ids: string[],
@@ -942,7 +952,7 @@ function EmployeeDetailRow({
                 accent={isFullyPaid ? "green" : isPartial ? "amber" : undefined}
               />
             </div>
-            {(openAdv > 0 || isPartial || contentAprv > 0) && (
+            {(openAdv > 0 || isPartial || pendingContentCount > 0) && (
               <div className="border-t border-border/50 px-3 py-2 text-[11px] text-muted-foreground space-y-1 bg-card/40">
                 {openAdv > 0 && (
                   <p className="flex items-start gap-1.5">
@@ -982,9 +992,13 @@ function EmployeeDetailRow({
                     {formatPayrollLineStatusSummary(payrollLines)}
                   </p>
                 )}
-                {contentAprv > 0 && (
+                {pendingContentCount > 0 && (
                   <p>
-                    Onaylı bekleyen içerik: <strong className="tabular-nums text-violet-700">{fmt(contentAprv)}</strong>
+                    Onay Merkezi&apos;nde bekleyen:{" "}
+                    <strong className="tabular-nums text-amber-700">
+                      {pendingContentCount} kalem · {fmt(pendingContentTotal)}
+                    </strong>
+                    <span className="text-muted-foreground"> (maaş kartına dahil değil)</span>
                   </p>
                 )}
               </div>
@@ -1235,8 +1249,15 @@ function EmployeeDetailRow({
               </div>
             )}
             <p className="text-[10px] text-muted-foreground mt-2 flex flex-wrap gap-x-3 gap-y-0.5">
-              <span>Bekleyen onaylı: <strong className="tabular-nums">{fmt(contentAprv)}</strong></span>
-              <span>Bordroya işli: <strong className="tabular-nums text-violet-700">{fmt(contentPayroll)}</strong></span>
+              <span>
+                Maaşa yazılı toplam:{" "}
+                <strong className="tabular-nums text-violet-700">{fmt(payrollLinkedContentTotal || monthContentTotal)}</strong>
+              </span>
+              {pendingContentCount > 0 && (
+                <span>
+                  Onay bekliyor: <strong className="tabular-nums text-amber-700">{fmt(pendingContentTotal)}</strong>
+                </span>
+              )}
               {kasaPaidContentItems.length > 0 && (
                 <span>
                   Kasadan ödenen (bordro dışı):{" "}
@@ -1818,7 +1839,19 @@ export default function MaaslarPage() {
   }).length;
   const openAdvTotal = bordrolu.reduce((s, e) => s + calcOpenAdvanceBalance(e, month, salaryExtras), 0);
 
-  const totalContentAprv = aktifBuAy.reduce((s, e) => s + sumApprovedContentExpenses(contentExpenses, e.id, month), 0);
+  const totalPayrollLinkedContent = aktifBuAy.reduce(
+    (s, e) =>
+      s +
+      contentExpenses
+        .filter(
+          (ce) =>
+            ce.employeeId === e.id &&
+            ce.month === month &&
+            isPayrollLinkedContentExpense(ce, salaryExtras),
+        )
+        .reduce((t, ce) => t + ce.amountUsd, 0),
+    0,
+  );
   const totalPlannedOut  = aktifBuAy.reduce((s, e) => s + plannedPayrollPlusApprovedContent(e, month, advances, salaryExtras, paymentStatuses, contentExpenses), 0);
   const totalPaidOutAll  = aktifBuAy.reduce((s, e) => s + totalCashOutPaidForMonth(e, month, advances, salaryExtras, paymentStatuses, contentExpenses), 0);
 
@@ -2057,8 +2090,8 @@ export default function MaaslarPage() {
           { label: "Bu Ay Bordrolu",     value: String(aktifBuAy.length), cls: "text-foreground" },
           { label: "Temel Maaş Toplamı", value: fmt(totalBase),           cls: "text-foreground" },
           { label: "Net Ödenecek",       value: fmt(totalNet),            cls: "text-foreground font-bold" },
-          { label: "İçerik (onaylı)",    value: fmt(totalContentAprv),    cls: totalContentAprv > 0 ? "text-violet-600" : "text-muted-foreground" },
-          { label: "Plan Toplamı",       value: fmt(totalPlannedOut),     cls: "text-foreground", sub: "Net + onaylı içerik" },
+          { label: "Maaşa yazılı içerik", value: fmt(totalPayrollLinkedContent), cls: totalPayrollLinkedContent > 0 ? "text-violet-600" : "text-muted-foreground" },
+          { label: "Plan Toplamı",       value: fmt(totalPlannedOut),     cls: "text-foreground", sub: "Bordro + onaylı bekleyen (Onay Merkezi)" },
           { label: "Ödenen Toplam",      value: fmt(totalPaidOutAll),     cls: "text-green-700 font-bold", sub: "İşaretli maaş + ödenen içerik" },
           { label: "Bekleyen Ödeme",     value: `${aktifBuAy.length - paidCnt}/${aktifBuAy.length}`, cls: paidCnt === aktifBuAy.length ? "text-green-600" : "text-amber-600" },
           { label: "Açık Avans",         value: fmt(openAdvTotal),        cls: openAdvTotal > 0 ? "text-amber-600" : "text-muted-foreground" },
@@ -2114,7 +2147,7 @@ export default function MaaslarPage() {
           <table className="w-full text-sm">
             <thead>
               <tr className="border-b border-border bg-muted/30">
-                {["","Ad / Takma Ad","Rol","Tip","Sözleşme maaşı","Kira (ay)","Açık avans (ay sonu)","Ödeme günü","Bordro başl.","Net ödenecek","Onaylı içerik","Ödeme planı","Ödenen","Cüzdan","Durum",""].map((h, i) => (
+                {["","Ad / Takma Ad","Rol","Tip","Sözleşme maaşı","Kira (ay)","Açık avans (ay sonu)","Ödeme günü","Bordro başl.","Net ödenecek","Maaşa yazılı içerik","Ödeme planı","Ödenen","Cüzdan","Durum",""].map((h, i) => (
                   <th key={i} className="px-3 py-2.5 text-left text-xs font-medium text-muted-foreground uppercase tracking-wide whitespace-nowrap">{h}</th>
                 ))}
               </tr>
@@ -2173,7 +2206,14 @@ export default function MaaslarPage() {
                     )
                   : 0;
                 const icAy = payrollPm
-                  ? sumApprovedContentExpenses(contentExpenses, emp.id, payrollPm)
+                  ? contentExpenses
+                      .filter(
+                        (e) =>
+                          e.employeeId === emp.id &&
+                          e.month === payrollPm &&
+                          isPayrollLinkedContentExpense(e, salaryExtras),
+                      )
+                      .reduce((s, e) => s + e.amountUsd, 0)
                   : 0;
                 const planAy = payrollPm
                   ? plannedPayrollPlusApprovedContent(

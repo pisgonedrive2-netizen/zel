@@ -1444,14 +1444,6 @@ function StreamerDashboardInner({ section, me, user, isAdminView }: StreamerDash
   const advTaken   = empAdv.reduce((s, a) => s + a.amount, 0);
 
   const net          = calcNetPayable(me, month, advances, salaryExtras, paymentStatuses);
-  const totalHakedis = plannedPayrollPlusApprovedContent(
-    me,
-    month,
-    advances,
-    salaryExtras,
-    paymentStatuses,
-    contentExpenses,
-  );
   const openAdvNow   = calcOpenAdvanceBalance(me, month, salaryExtras);
   const repaidTotal  = calcAdvanceRepaid(me.id, "9999-12", salaryExtras);
   const monthStatus  = paymentStatuses.find(p => p.employeeId === me.id && p.month === month);
@@ -1473,6 +1465,10 @@ function StreamerDashboardInner({ section, me, user, isAdminView }: StreamerDash
   const paid         = paymentPhase === "full";
   const partialPay   = paymentPhase === "partial";
   const unpaidPayroll = sumUnpaidPayrollLines(payrollLines);
+  const bordroPlanTotal = useMemo(
+    () => (active ? payrollLines.reduce((s, l) => s + l.amountUsd, 0) : 0),
+    [active, payrollLines],
+  );
   const payrollLineGroups = useMemo(() => {
     const salary: PayrollLineItem[] = [];
     const content: PayrollLineItem[] = [];
@@ -1500,7 +1496,6 @@ function StreamerDashboardInner({ section, me, user, isAdminView }: StreamerDash
     () => myPending.filter((e) => e.month !== month),
     [myPending, month]
   );
-  const myMonthContentAprv = sumApprovedContentExpenses(contentExpenses, me.id, month);
   const myMonthPaidOut     = totalCashOutPaidForMonth(me, month, advances, salaryExtras, paymentStatuses, contentExpenses);
   const myExpensesForMonth = useMemo(
     () => myExpenses.filter((e) => e.month === month),
@@ -2296,11 +2291,10 @@ function StreamerDashboardInner({ section, me, user, isAdminView }: StreamerDash
             </CardTitle>
           </CardHeader>
           <CardContent className="pb-0">
-            <p className="text-2xl font-bold tabular-nums text-emerald-900 dark:text-emerald-100">{fmt(totalHakedis)}</p>
-            <p className="text-[11px] text-muted-foreground mt-1" title="Maaş + kira + kesinti/avans + bordroya işlenmiş içerik + onaylı bekleyen içerik">
-              Maaş neti {fmt(net)}
+            <p className="text-2xl font-bold tabular-nums text-emerald-900 dark:text-emerald-100">{fmt(bordroPlanTotal)}</p>
+            <p className="text-[11px] text-muted-foreground mt-1" title="Yalnızca maaşa yazılmış bordro kalemleri">
+              Maaş + kira (net) {fmt(net)}
               {myMonthPaidOut > 0 && <> · Ödenen {fmt(myMonthPaidOut)}</>}
-              {myMonthContentAprv > 0 && <> · Onaylı içerik (bekleyen) {fmt(myMonthContentAprv)}</>}
             </p>
           </CardContent>
         </Card>
@@ -2349,11 +2343,11 @@ function StreamerDashboardInner({ section, me, user, isAdminView }: StreamerDash
               {active && (
                 <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
                   {[
-                    { label: "Maaş neti", value: fmt(net) },
-                    { label: "Toplam hakediş", value: fmt(totalHakedis) },
+                    { label: "Toplam hakediş", value: fmt(bordroPlanTotal) },
+                    { label: "Maaş + kira", value: fmt(net) },
                     {
                       label: paid ? "Ödendi" : "Ödenecek",
-                      value: paid ? fmt(myMonthPaidOut) : fmt(unpaidPayroll + myMonthContentAprv),
+                      value: paid ? fmt(myMonthPaidOut) : fmt(unpaidPayroll),
                       emphasis: true,
                     },
                     {
@@ -2434,22 +2428,6 @@ function StreamerDashboardInner({ section, me, user, isAdminView }: StreamerDash
                   {advTaken > 0 && <Row label="Bu ay alınan avans" value={`− ${fmt(advTaken)}`} negative />}
                 </div>
               ) : null}
-
-              {active && myMonthContentAprv > 0 && (
-                <div className="rounded-lg border border-violet-200/80 bg-violet-50/40 dark:border-violet-500/35 dark:bg-violet-950/25 px-3 py-2.5 text-xs">
-                  <div className="flex justify-between gap-3">
-                    <span className="text-violet-900 dark:text-violet-100 font-medium">
-                      Onaylı içerik (henüz bordroya yazılmadı)
-                    </span>
-                    <span className="tabular-nums font-semibold text-violet-800 dark:text-violet-200">
-                      + {fmt(myMonthContentAprv)}
-                    </span>
-                  </div>
-                  <p className="text-[11px] text-muted-foreground mt-1">
-                    Toplam hakedişe eklenir; maaş ödemesiyle birlikte veya sonrasında ödenir.
-                  </p>
-                </div>
-              )}
 
               {month === "2026-05" && empDeductions.some((d) => /plan geçişi/i.test(d.description)) && (
                 <p className="text-[11px] text-muted-foreground rounded-md border border-border/60 bg-muted/30 px-2.5 py-2 leading-relaxed">
