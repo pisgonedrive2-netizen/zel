@@ -63,4 +63,15 @@ describe("calcPayrollPayoutDue", () => {
     );
     expect(due).toBeCloseTo(14776.48, 2);
   });
+
+  it("onaylı ama maaşa yazılmamış içerik hakedişe eklenmez", () => {
+    const unsettled: ContentExpense = {
+      ...orphanPayrollExpense,
+      id: "unsettled-1",
+      settlementMode: undefined,
+      amountUsd: 3647,
+    };
+    const due = calcPayrollPayoutDue(ramiz, "2026-05", [], mayExtras, [], [unsettled]);
+    expect(due).toBe(8400);
+  });
 });

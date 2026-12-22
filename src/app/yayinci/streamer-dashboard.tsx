@@ -13,7 +13,7 @@ import {
 import {
   useStore, calcNetPayable, calcOpenAdvanceBalance, calcAdvanceRepaid,
   WEEKDAYS_LONG, isPayrollActive, getRentForMonth, weekStartOf, nextWeekStartOf,
-  sumApprovedContentExpenses, plannedPayrollPlusApprovedContent, totalCashOutPaidForMonth,
+  plannedPayrollPlusApprovedContent, totalCashOutPaidForMonth,
   visibleNotificationsForRole,
   type Employee, type ContentExpense, type WeeklyPlan, type StreamerAccount, type BrandLink, type LinkSnapshot,
   type Brand, type BrandViewership, type WeekBrandReel,
@@ -102,7 +102,7 @@ import Modal from "@/components/ui/modal";
 import { Field, Input, NumberInput, OptionalNumberInput, Select, Textarea, FormGrid, FormActions } from "@/components/ui/field";
 import { DateTimePicker } from "@/components/ui/date-time-picker";
 import { ProofUploader } from "@/components/proof-uploader";
-import { canStreamerDeleteExpense, canStreamerEditExpense, canStreamerSeeOwnExpense, canStreamerWithdrawExpense, expenseReviewStatus, isActiveContentExpense, withStreamerClearedNotes } from "@/lib/content-expense";
+import { canStreamerDeleteExpense, canStreamerEditExpense, canStreamerSeeOwnExpense, canStreamerWithdrawExpense, expenseReviewStatus, isActiveContentExpense, isPayrollLinkedContentExpense, withStreamerClearedNotes } from "@/lib/content-expense";
 import { cn } from "@/lib/utils";
 import { findDuplicateBrandLink } from "@/lib/brand-link-url";
 import { canViewRamizWallet, RAMIZ_EMPLOYEE_ID } from "@/lib/ramiz-wallet-access";
@@ -1622,7 +1622,14 @@ function StreamerDashboardInner({ section, me, user, isAdminView }: StreamerDash
         openAdv:     calcOpenAdvanceBalance(me, m, salaryExtras),
         paid:        phase === "full",
         partial:     phase === "partial",
-        contentAprv: sumApprovedContentExpenses(contentExpenses, me.id, m),
+        contentAprv: contentExpenses
+          .filter(
+            (e) =>
+              e.employeeId === me.id &&
+              e.month === m &&
+              isPayrollLinkedContentExpense(e, salaryExtras),
+          )
+          .reduce((s, e) => s + e.amountUsd, 0),
         planned:     plannedPayrollPlusApprovedContent(me, m, advances, salaryExtras, paymentStatuses, contentExpenses),
         paidOut:     totalCashOutPaidForMonth(me, m, advances, salaryExtras, paymentStatuses, contentExpenses),
       };
@@ -3707,7 +3714,7 @@ function StreamerDashboardInner({ section, me, user, isAdminView }: StreamerDash
                   <table className="w-full text-sm">
                     <thead>
                       <tr className="border-b border-border">
-                        {["Ay", "Temel", "Kira", "Net maaş", "İçerik (onay)", "Plan", "Ödenen", "Açık avans", "Maaş"].map(h => (
+                        {["Ay", "Temel", "Kira", "Net maaş", "Maaşa yazılı içerik", "Toplam hakediş", "Ödenen", "Açık avans", "Maaş"].map(h => (
                           <th key={h} className="text-left py-2 px-3 text-xs font-medium text-muted-foreground uppercase tracking-wide whitespace-nowrap">{h}</th>
                         ))}
                       </tr>

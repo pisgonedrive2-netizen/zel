@@ -4678,7 +4678,8 @@ export function payrollSettledContentNotInExtras(
 }
 
 /**
- * Bu ay ödenecek toplam: bordro neti + bordroya işlenmiş içerik (eksik kalem) + onaylı bekleyen içerik.
+ * Bu ay ödenecek toplam: yalnızca bordro kalemleri (maaş, kira, kesinti, maaşa yazılı içerik).
+ * Onaylı ama henüz maaşa/kasaya yazılmamış içerik Onay Merkezi’nde kalır; hakedişe eklenmez.
  */
 export function calcPayrollPayoutDue(
   employee: Employee,
@@ -4689,7 +4690,7 @@ export function calcPayrollPayoutDue(
   contentExpenses: ContentExpense[],
 ): number {
   if (!isPayrollActive(employee, month)) {
-    return sumApprovedContentExpenses(contentExpenses, employee.id, month);
+    return 0;
   }
   const plan = buildPayrollLinePlan(
     employee,
@@ -4699,13 +4700,7 @@ export function calcPayrollPayoutDue(
     contentExpenses,
     paymentStatuses,
   );
-  const planned = plan.reduce((s, l) => s + l.amountUsd, 0);
-  const pendingUnsettled = sumApprovedContentExpenses(
-    contentExpenses,
-    employee.id,
-    month,
-  );
-  return planned + pendingUnsettled;
+  return plan.reduce((s, l) => s + l.amountUsd, 0);
 }
 
 /** Planlanan ay çıkışı — `calcPayrollPayoutDue` ile aynı. */

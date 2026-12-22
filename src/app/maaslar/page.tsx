@@ -2090,7 +2090,7 @@ export default function MaaslarPage() {
           { label: "Temel Maaş Toplamı", value: fmt(totalBase),           cls: "text-foreground" },
           { label: "Net Ödenecek",       value: fmt(totalNet),            cls: "text-foreground font-bold" },
           { label: "Maaşa yazılı içerik", value: fmt(totalPayrollLinkedContent), cls: totalPayrollLinkedContent > 0 ? "text-violet-600" : "text-muted-foreground" },
-          { label: "Plan Toplamı",       value: fmt(totalPlannedOut),     cls: "text-foreground", sub: "Bordro + onaylı bekleyen (Onay Merkezi)" },
+          { label: "Plan Toplamı",       value: fmt(totalPlannedOut),     cls: "text-foreground", sub: "Bordro kalemleri (maaşa yazılı içerik dahil)" },
           { label: "Ödenen Toplam",      value: fmt(totalPaidOutAll),     cls: "text-green-700 font-bold", sub: "İşaretli maaş + ödenen içerik" },
           { label: "Bekleyen Ödeme",     value: `${aktifBuAy.length - paidCnt}/${aktifBuAy.length}`, cls: paidCnt === aktifBuAy.length ? "text-green-600" : "text-amber-600" },
           { label: "Açık Avans",         value: fmt(openAdvTotal),        cls: openAdvTotal > 0 ? "text-amber-600" : "text-muted-foreground" },
