@@ -589,7 +589,7 @@ function EmployeeDetailRow({
   const plannedOut  = plannedPayrollPlusApprovedContent(employee, month, advances, salaryExtras, paymentStatuses, contentExpenses);
   const paidOut     = totalCashOutPaidForMonth(employee, month, advances, salaryExtras, paymentStatuses, contentExpenses);
   const amountDue = payrollAmountDue(net, unpaidLineTotal, isFullyPaid, paidOut, payrollLines);
-  /** Bordro kartı: kasadan kapanmış + henüz onaylanmamış kayıtlar hariç. */
+  /** Bordro kartı: yalnızca maaşa yazılmış içerik. Onaylı ama maaşa/kasaya yazılmamış kalemler ayrı. */
   const monthContentExpenses = useMemo(
     () =>
       contentExpenses
@@ -599,10 +599,10 @@ function EmployeeDetailRow({
           if (st === "cancelled" || st === "rejected") return false;
           if (st === "pending" || st === "needs_info") return false;
           if (isKasaSettled(e)) return false;
-          return true;
+          return isPayrollLinkedContentExpense(e, salaryExtras);
         })
         .sort((a, b) => b.date.localeCompare(a.date)),
-    [contentExpenses, employee.id, month]
+    [contentExpenses, employee.id, month, salaryExtras]
   );
   /** Onay Merkezi’nde kalan — bordro özetine “içerik (bordro)” olarak karışmasın. */
   const monthPendingContentExpenses = useMemo(
@@ -612,6 +612,18 @@ function EmployeeDetailRow({
           e.employeeId === employee.id &&
           e.month === month &&
           isAwaitingContentExpenseReview(e, salaryExtras),
+      ),
+    [contentExpenses, employee.id, month, salaryExtras],
+  );
+  /** Onaylı ama henüz maaşa/kasaya yazılmamış — maaşa yazılı içeriğe eklenmez. */
+  const monthUnsettledApprovedContent = useMemo(
+    () =>
+      contentExpenses.filter(
+        (e) =>
+          e.employeeId === employee.id &&
+          e.month === month &&
+          isUnsettledApprovedContent(e) &&
+          !isPayrollLinkedContentExpense(e, salaryExtras),
       ),
     [contentExpenses, employee.id, month, salaryExtras],
   );
@@ -651,19 +663,11 @@ function EmployeeDetailRow({
   const monthContentTotal = monthContentExpenses.reduce((s, e) => s + e.amountUsd, 0);
   const pendingContentCount = monthPendingContentExpenses.length;
   const pendingContentTotal = monthPendingContentExpenses.reduce((s, e) => s + e.amountUsd, 0);
+  const unsettledApprovedCount = monthUnsettledApprovedContent.length;
+  const unsettledApprovedTotal = monthUnsettledApprovedContent.reduce((s, e) => s + e.amountUsd, 0);
   const hasManyContent = monthContentExpenses.length > CONTENT_INLINE_MAX;
   const isHeavyCard = hasManyContent || hasManyPayrollLines;
-  /** Kasadan ödeme — bordroya yazılmış kalemler hariç (maaş ödemesi / Ödeme kalemleri). */
-  const kasaPayableContent = monthContentExpenses.filter(
-    (e) =>
-      isUnsettledApprovedContent(e) &&
-      !isPayrollLinkedContentExpense(e, salaryExtras),
-  );
-  const payableContentCount = kasaPayableContent.length;
-  const payableContentTotal = kasaPayableContent.reduce((s, e) => s + e.amountUsd, 0);
-  const payrollLinkedContentTotal = monthContentExpenses
-    .filter((e) => isPayrollLinkedContentExpense(e, salaryExtras))
-    .reduce((s, e) => s + e.amountUsd, 0);
+  const payrollLinkedContentTotal = monthContentTotal;
 
   const payContentFromKasaBulk = (
     ids: string[],
@@ -912,6 +916,16 @@ function EmployeeDetailRow({
                   {" · "}
                 </>
               )}
+              {unsettledApprovedCount > 0 && (
+                <>
+                  <span className="text-amber-700 dark:text-amber-300 font-medium">
+                    {unsettledApprovedCount} maaşa yazılmamış
+                  </span>
+                  {" · "}
+                  <span className="tabular-nums">{fmt(unsettledApprovedTotal)}</span>
+                  {" · "}
+                </>
+              )}
               {monthContentExpenses.length === 0 && kasaPaidContentItems.length > 0 && (
                 <>
                   <span className="text-green-700 dark:text-green-400 font-medium">
@@ -951,7 +965,7 @@ function EmployeeDetailRow({
                 accent={isFullyPaid ? "green" : isPartial ? "amber" : undefined}
               />
             </div>
-            {(openAdv > 0 || isPartial || pendingContentCount > 0) && (
+            {(openAdv > 0 || isPartial || pendingContentCount > 0 || unsettledApprovedCount > 0) && (
               <div className="border-t border-border/50 px-3 py-2 text-[11px] text-muted-foreground space-y-1 bg-card/40">
                 {openAdv > 0 && (
                   <p className="flex items-start gap-1.5">
@@ -998,6 +1012,15 @@ function EmployeeDetailRow({
                       {pendingContentCount} kalem · {fmt(pendingContentTotal)}
                     </strong>
                     <span className="text-muted-foreground"> (maaş kartına dahil değil)</span>
+                  </p>
+                )}
+                {unsettledApprovedCount > 0 && (
+                  <p>
+                    Onaylı, maaşa yazılmamış:{" "}
+                    <strong className="tabular-nums text-amber-700">
+                      {unsettledApprovedCount} kalem · {fmt(unsettledApprovedTotal)}
+                    </strong>
+                    <span className="text-muted-foreground"> (maaşa yazılı içeriğe dahil değil)</span>
                   </p>
                 )}
               </div>
@@ -1131,7 +1154,7 @@ function EmployeeDetailRow({
         </div>
         </PayrollCardSection>
 
-        {active && (monthContentExpenses.length > 0 || kasaPaidContentItems.length > 0) && (
+        {active && (monthContentExpenses.length > 0 || kasaPaidContentItems.length > 0 || unsettledApprovedCount > 0) && (
           <PayrollCardSection
             tone="violet"
             title={
@@ -1140,11 +1163,11 @@ function EmployeeDetailRow({
                 Maaşa yazılı içerik ({monthContentExpenses.length})
               </span>
             }
-            summary={`${fmt(monthContentTotal)}${kasaPaidContentItems.length > 0 ? ` · kasadan ${kasaPaidContentItems.length}` : ""}${pendingContentCount > 0 ? ` · ${pendingContentCount} onay bekliyor (Onay Merkezi)` : ""}`}
+            summary={`${fmt(monthContentTotal)}${kasaPaidContentItems.length > 0 ? ` · kasadan ${kasaPaidContentItems.length}` : ""}${pendingContentCount > 0 ? ` · ${pendingContentCount} onay bekliyor (Onay Merkezi)` : ""}${unsettledApprovedCount > 0 ? ` · ${unsettledApprovedCount} maaşa yazılmamış (${fmt(unsettledApprovedTotal)})` : ""}`}
             defaultOpen={false}
             trailing={
               <div className="flex items-center gap-2">
-                {!readOnly && user?.role === "admin" && (
+                {!readOnly && user?.role === "admin" && monthContentExpenses.length > 0 && (
                   <Button
                     type="button"
                     size="sm"
@@ -1174,20 +1197,15 @@ function EmployeeDetailRow({
           >
             {monthContentExpenses.length === 0 ? (
               <p className="text-xs text-muted-foreground">
-                Bu ay bordroya yazılacak açık içerik yok.
+                Bu ay maaşa yazılı içerik yok.
+                {unsettledApprovedCount > 0
+                  ? ` ${unsettledApprovedCount} onaylı kalem henüz maaşa yazılmadı (${fmt(unsettledApprovedTotal)}).`
+                  : ""}
               </p>
             ) : hasManyContent ? (
               <div className="space-y-2.5">
                 <p className="text-xs text-muted-foreground leading-relaxed">
                   {monthContentExpenses.length} harcama bu kartta listelenmiyor.
-                  {payableContentCount > 0 && (
-                    <>
-                      {" "}
-                      <strong className="text-green-700 dark:text-green-400 tabular-nums">
-                        {payableContentCount} tanesi kasadan ödenebilir ({fmt(payableContentTotal)})
-                      </strong>
-                    </>
-                  )}
                 </p>
                 <ul className="space-y-1 text-xs border border-border/50 rounded-md divide-y divide-border/40">
                   {monthContentExpenses.slice(0, 4).map((e) => (
@@ -1213,11 +1231,6 @@ function EmployeeDetailRow({
                   >
                     <Receipt size={13} />
                     Ödemeleri yönet
-                    {payableContentCount > 0 && (
-                      <span className="opacity-90">
-                        · {payableContentCount} ödenebilir
-                      </span>
-                    )}
                   </Button>
                 )}
               </div>
@@ -1250,11 +1263,17 @@ function EmployeeDetailRow({
             <p className="text-[10px] text-muted-foreground mt-2 flex flex-wrap gap-x-3 gap-y-0.5">
               <span>
                 Maaşa yazılı toplam:{" "}
-                <strong className="tabular-nums text-violet-700">{fmt(payrollLinkedContentTotal || monthContentTotal)}</strong>
+                <strong className="tabular-nums text-violet-700">{fmt(payrollLinkedContentTotal)}</strong>
               </span>
               {pendingContentCount > 0 && (
                 <span>
                   Onay bekliyor: <strong className="tabular-nums text-amber-700">{fmt(pendingContentTotal)}</strong>
+                </span>
+              )}
+              {unsettledApprovedCount > 0 && (
+                <span>
+                  Maaşa yazılmamış:{" "}
+                  <strong className="tabular-nums text-amber-700">{fmt(unsettledApprovedTotal)}</strong>
                 </span>
               )}
               {kasaPaidContentItems.length > 0 && (
