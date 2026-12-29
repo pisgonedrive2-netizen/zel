@@ -29,6 +29,7 @@ import { cn } from "@/lib/utils";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { TASK_PRIORITIES } from "@/types/internal-task";
 import { NoI18n } from "@/components/no-i18n";
+import { ProofThumb } from "@/components/proof-gallery";
 
 export default function OnaylarPage() {
   const { user } = useAuth();
@@ -135,19 +136,16 @@ export default function OnaylarPage() {
                         key={e.id}
                         className="flex items-start gap-3 px-3 py-2.5 rounded-lg border border-amber-200 bg-amber-50/30 dark:border-amber-500/40 dark:bg-amber-950/30"
                       >
-                        {e.screenshotUrl &&
-                        /^https?:\/\/.+\.(png|jpe?g|gif|webp)$/i.test(e.screenshotUrl) ? (
-                          // eslint-disable-next-line @next/next/no-img-element
-                          <img
-                            src={e.screenshotUrl}
-                            alt=""
-                            className="w-10 h-10 rounded object-cover border border-border shrink-0"
-                          />
-                        ) : (
-                          <div className="w-10 h-10 rounded bg-muted/40 flex items-center justify-center border border-border shrink-0">
-                            <Receipt size={14} className="text-muted-foreground/60" />
-                          </div>
-                        )}
+                        <ProofThumb
+                          zoomable
+                          value={e.screenshotUrl}
+                          className="h-10 w-10 rounded"
+                          fallback={
+                            <div className="w-10 h-10 rounded bg-muted/40 flex items-center justify-center border border-border shrink-0">
+                              <Receipt size={14} className="text-muted-foreground/60" />
+                            </div>
+                          }
+                        />
                         <div className="flex-1 min-w-0">
                           <div className="flex items-center gap-2 flex-wrap">
                             <Badge variant="outline" className="text-[10px]">

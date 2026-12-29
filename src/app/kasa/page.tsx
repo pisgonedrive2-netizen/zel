@@ -42,6 +42,8 @@ import Modal from "@/components/ui/modal";
 import { Field, Input, NumberInput, Select, Textarea, FormGrid, FormActions } from "@/components/ui/field";
 import { DateTimePicker } from "@/components/ui/date-time-picker";
 import { ProofUploader } from "@/components/proof-uploader";
+import { ProofGallery, ProofStrip } from "@/components/proof-gallery";
+import { serializeProofs } from "@/lib/proof-list";
 import { MonthlyExportMenu } from "@/components/monthly-export-menu";
 import {
   exportKasaMonthCsv,
@@ -50,7 +52,7 @@ import {
   exportKasaRangePdf,
   listAvailableMonths,
 } from "@/lib/monthly-exports";
-import { extraProofForForm, listKasaProofs, previewSrcForProof, stripICexpTags } from "@/lib/kasa-proof";
+import { extraProofForForm, listKasaProofs, sanitizeKasaICexpProof, stripICexpTags } from "@/lib/kasa-proof";
 import {
   AreaChart, Area, CartesianGrid, XAxis, YAxis, Tooltip as RTooltip, ResponsiveContainer,
 } from "recharts";
@@ -419,24 +421,16 @@ function KasaForm({ initial, kasas, defaultKasaId, contentExpenses = [], onSave,
           <Input value={form.purpose} onChange={e => set("purpose", e.target.value)} required placeholder="Ödeme sebebi" />
         </Field>
         {linkedProofs?.expenseUrl && (
-          <Field label="Harcama görseli (Ramiz)" hint="İçerik harcamasına eklenen ilk SS — silinmez">
-            <a
-              href={linkedProofs.expenseUrl}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="block max-w-sm rounded-lg border border-border bg-muted/30 p-2"
-            >
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img src={previewSrcForProof(linkedProofs.expenseUrl)} alt="Harcama SS" className="max-h-36 w-full object-contain" />
-            </a>
+          <Field label="Harcama görselleri (Ramiz)" hint="İçerik harcamasına eklenen görseller — burada silinmez">
+            <ProofGallery value={serializeProofs(linkedProofs.items.filter((i) => i.source === "expense").map((i) => i.href))} />
           </Field>
         )}
         <Field
           label={linkedProofs?.expenseUrl ? "Ek görsel / TXID" : "Kanıt (TXID / Dekont / Ekran görüntüsü)"}
           hint={
             linkedProofs?.expenseUrl
-              ? "İkinci görsel: ödeme dekontu veya TXID — harcama SS’sinin yanına eklenir"
-              : "TXID, URL veya doğrudan resim yükle"
+              ? "Ödeme dekontu veya TXID — harcama görsellerinin yanına eklenir"
+              : "TXID, URL veya birden fazla görsel yükle"
           }
         >
           <ProofUploader
@@ -1875,30 +1869,15 @@ export default function KasaPage() {
                   <td className="px-3 py-2.5 whitespace-nowrap">
                     {(() => {
                       const proofs = listKasaProofs(t, contentExpenses);
-                      if (proofs.items.length === 0) {
+                      if (proofs.items.length === 0 && readOnly) {
                         return <span className="text-muted-foreground text-xs">—</span>;
                       }
+                      const images = proofs.items.filter((i) => i.kind === "image").map((i) => i.href);
                       return (
                         <div className="flex items-center gap-1.5">
+                          <ProofStrip images={images} />
                           {proofs.items.map((item) =>
-                            item.kind === "image" ? (
-                              <a
-                                key={`${item.source}-${item.href}`}
-                                href={item.href}
-                                target="_blank"
-                                rel="noopener"
-                                title={item.label}
-                                className="relative inline-flex items-center gap-1 shrink-0"
-                              >
-                                {/* eslint-disable-next-line @next/next/no-img-element */}
-                                <img
-                                  src={previewSrcForProof(item.href)}
-                                  alt={item.label}
-                                  className="h-10 w-10 rounded border border-border object-cover bg-muted"
-                                />
-                                <span className="text-[10px] text-blue-600">{item.source === "kasa" ? "Ek" : "SS"}</span>
-                              </a>
-                            ) : item.kind === "link" ? (
+                            item.kind === "image" ? null : item.kind === "link" ? (
                               <a
                                 key={`${item.source}-${item.href}`}
                                 href={item.href}
@@ -1915,6 +1894,21 @@ export default function KasaPage() {
                                 <Copyable text={item.href} />
                               </div>
                             ) : null,
+                          )}
+                          {!readOnly && (
+                            <ProofUploader
+                              compact
+                              iconOnly
+                              folder="kasa"
+                              value={extraProofForForm(t, contentExpenses)}
+                              onChange={(next) => {
+                                const st = useStore.getState();
+                                const cur = st.kasaTransactions.find((x) => x.id === t.id);
+                                if (!cur) return;
+                                const clean = sanitizeKasaICexpProof(cur);
+                                st.updateKasaTransaction(t.id, { proof: next, notes: clean.notes });
+                              }}
+                            />
                           )}
                         </div>
                       );

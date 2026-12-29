@@ -52,6 +52,7 @@ import DonutPie from "@/components/charts/donut-pie";
 import RevenueLine from "@/components/charts/revenue-line";
 import BreakdownBar from "@/components/charts/breakdown-bar";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { ProofUploader } from "@/components/proof-uploader";
 
 const RECURRENCE_OPTIONS: { value: PlannedRecurrence; label: string }[] = [
   { value: "none", label: "Tek sefer" },
@@ -425,7 +426,7 @@ function TransferForm({
             </Field>
           </FormGrid>
           <Field label="Kanıt / TXID">
-            <Input value={proof} onChange={(e) => setProof(e.target.value)} placeholder="TXID, link veya dekont notu" />
+            <ProofUploader value={proof} onChange={setProof} folder="kasa" placeholder="TXID, link veya dekont notu" />
           </Field>
           <Field label="Not">
             <Textarea value={notes} onChange={(e) => setNotes(e.target.value)} rows={2} />

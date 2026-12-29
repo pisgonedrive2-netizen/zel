@@ -1,4 +1,5 @@
 import type { ContentExpense, KasaTransaction } from "@/store/store";
+import { parseProofs, serializeProofs } from "@/lib/proof-list";
 
 const ICEXP_TAG_RE = /\[ICEXP:[^\]]+\]/gi;
 const ICEXP_LOOSE_RE = /\bICEXP\s*:\s*[0-9a-f-]{8,}\b/gi;
@@ -30,7 +31,10 @@ export function stripICexpTags(notes: string): string {
 
 /** Kanıt alanında gösterilmemesi gereken dahili etiket. */
 export function isICexpProofValue(value: string): boolean {
-  const v = value.trim();
+  return parseProofs(value).some(isICexpProofItem);
+}
+
+function isICexpProofItem(v: string): boolean {
   if (!v || HTTP_RE.test(v)) return false;
   return /ICEXP\s*:/i.test(v) || ICEXP_BARE_RE.test(v);
 }
@@ -89,36 +93,32 @@ export function listKasaProofs(
   contentExpenses: ContentExpense[],
 ): ResolvedKasaProofs {
   const expense = linkedContentExpense(tx, contentExpenses);
-  const expenseUrl = expense?.screenshotUrl?.trim() || undefined;
-  const proof = (tx.proof ?? "").trim();
-  const extraRaw = proof && !isICexpProofValue(proof) ? proof : "";
-  const extraIsDuplicate =
-    !!extraRaw && !!expenseUrl && extraRaw === expenseUrl;
+  const expenseProofs = parseProofs(expense?.screenshotUrl);
+  const expenseUrls = expenseProofs.filter((p) => HTTP_RE.test(p));
 
-  const items: KasaProofItem[] = [];
-  if (expenseUrl && HTTP_RE.test(expenseUrl)) {
-    items.push({
-      href: expenseUrl,
-      kind: "image",
-      source: "expense",
-      label: "Harcama SS",
-    });
-  }
+  const items: KasaProofItem[] = expenseUrls.map((href) => ({
+    href,
+    kind: "image",
+    source: "expense",
+    label: "Harcama SS",
+  }));
 
   let extra: ResolvedKasaProofs["extra"];
-  if (extraRaw && !extraIsDuplicate) {
-    extra = { href: extraRaw, kind: kindOf(extraRaw) };
+  for (const raw of parseProofs(tx.proof)) {
+    if (isICexpProofItem(raw) || expenseProofs.includes(raw)) continue;
+    const kind = kindOf(raw);
+    extra ??= { href: raw, kind };
     items.push({
-      href: extraRaw,
-      kind: extra.kind,
+      href: raw,
+      kind,
       source: "kasa",
-      label: extra.kind === "txid" ? "TXID" : "Ek görsel",
+      label: kind === "txid" ? "TXID" : "Ek görsel",
     });
   }
 
   return {
     contentExpenseId: expense?.id,
-    expenseUrl: expenseUrl && HTTP_RE.test(expenseUrl) ? expenseUrl : undefined,
+    expenseUrl: expenseUrls[0],
     extra,
     items,
   };
@@ -126,20 +126,24 @@ export function listKasaProofs(
 
 /** ICEXP etiketini kanıt alanından notlara taşı — UI’de görünmesin. */
 export function sanitizeKasaICexpProof<T extends { proof?: string; notes?: string }>(tx: T): T {
-  const proof = (tx.proof ?? "").trim();
-  if (!isICexpProofValue(proof)) return tx;
+  const all = parseProofs(tx.proof);
+  const tags = all.filter(isICexpProofItem);
+  if (tags.length === 0) return tx;
   const notes = /ICEXP/i.test(tx.notes ?? "")
     ? tx.notes
-    : [tx.notes?.trim(), proof].filter(Boolean).join(" ");
-  return { ...tx, proof: "", notes };
+    : [tx.notes?.trim(), ...tags].filter(Boolean).join(" ");
+  return { ...tx, proof: serializeProofs(all.filter((p) => !isICexpProofItem(p))), notes };
 }
 
-/** Formdaki ekstra kanıt — harcama SS’si ile aynıysa boş bırak (ikinci görsel eklensin). */
+/** Formdaki ekstra kanıtlar — harcama SS’si ile aynı olanlar hariç. */
 export function extraProofForForm(
   tx: Pick<KasaTransaction, "id" | "proof" | "notes"> | undefined,
   contentExpenses: ContentExpense[],
 ): string {
   if (!tx) return "";
-  const listed = listKasaProofs(tx, contentExpenses);
-  return listed.extra?.href ?? "";
+  return serializeProofs(
+    listKasaProofs(tx, contentExpenses)
+      .items.filter((i) => i.source === "kasa")
+      .map((i) => i.href),
+  );
 }

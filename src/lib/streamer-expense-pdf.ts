@@ -7,6 +7,7 @@ import { fmtDateTime } from "@/lib/fmt-date";
 import { monthLabelTr } from "@/lib/month-label";
 import type { ContentExpense } from "@/store/store";
 import { isActiveContentExpense } from "@/lib/content-expense";
+import { parseProofs } from "@/lib/proof-list";
 
 type AutoTableFn = (doc: jsPDF, options: Record<string, unknown>) => void;
 
@@ -146,7 +147,7 @@ export function downloadStreamerExpensesPdf(input: StreamerExpensePdfInput): voi
       e.amountThb != null ? String(e.amountThb) : "—",
       statusLabel(e),
       threadSummary(e) || "—",
-      e.screenshotUrl ? "Var" : "—",
+      parseProofs(e.screenshotUrl).length > 1 ? `${parseProofs(e.screenshotUrl).length} adet` : e.screenshotUrl ? "Var" : "—",
     ]),
     styles: { fontSize: 7, cellPadding: 1.4, overflow: "linebreak" },
     headStyles: { fillColor: [30, 64, 175], textColor: 255, fontStyle: "bold", fontSize: 7 },

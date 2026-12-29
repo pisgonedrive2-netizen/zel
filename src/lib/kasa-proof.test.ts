@@ -86,3 +86,15 @@ describe("kasa-proof", () => {
     )).toBe("");
   });
 });
+
+describe("kasa-proof çoklu", () => {
+  const multi = { ...expense, screenshotUrl: "https://a.test/1.png\nhttps://a.test/2.png" } as ContentExpense;
+  const txid = "a".repeat(64);
+
+  it("tüm harcama ve kasa kanıtlarını tekrarsız listeler", () => {
+    const tx = { id: "ktx-1", proof: `https://a.test/2.png\n${txid}\nhttps://b.test/3.jpg`, notes: "" };
+    const r = listKasaProofs(tx, [multi]);
+    expect(r.items.map((i) => i.href)).toEqual(["https://a.test/1.png", "https://a.test/2.png", txid, "https://b.test/3.jpg"]);
+    expect(extraProofForForm(tx, [multi])).toBe(`${txid}\nhttps://b.test/3.jpg`);
+  });
+});

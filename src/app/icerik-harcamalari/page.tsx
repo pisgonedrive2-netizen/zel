@@ -4,7 +4,7 @@ import { useState, useMemo, useEffect, Suspense } from "react";
 import { useSearchParams } from "next/navigation";
 import {
   Plus, Pencil, Search, CheckCircle2, Circle, Receipt, Calendar,
-  ExternalLink, AlertCircle, X, Image as ImageIcon, MessageSquare, Clock, Wallet,
+  AlertCircle, X, MessageSquare, Clock, Wallet,
   ArrowRightLeft, Lock, Unlock, History, AlertTriangle, Eye,
 } from "lucide-react";
 import {
@@ -45,6 +45,7 @@ import {
   resolveExpenseBrandIds,
 } from "@/lib/content-expense-brands";
 import { ProofUploader } from "@/components/proof-uploader";
+import { ProofGallery, ProofIconLink, ProofThumb } from "@/components/proof-gallery";
 import { NoI18n } from "@/components/no-i18n";
 import { MonthlyExportMenu } from "@/components/monthly-export-menu";
 import type { AppNotification } from "@/store/store";
@@ -313,7 +314,7 @@ function ExpenseForm({
             <DateTimePicker mode="date" value={form.paidDate ?? ""} onChange={(v) => set("paidDate", v || undefined)} disabled={!form.paid || Boolean(adminSettle)} />
           </Field>
         </FormGrid>
-        <Field label="Kanıt (Resim yükle veya URL)" hint="Dekont/ekran görüntüsü">
+        <Field label="Kanıt (Görsel yükle veya URL)" hint="Dekont/ekran görüntüsü — birden fazla eklenebilir">
           <ProofUploader
             value={form.screenshotUrl ?? ""}
             onChange={(v) => set("screenshotUrl", v)}
@@ -1126,14 +1127,14 @@ function ContentExpensesPageInner() {
                 return (
                   <button key={e.id} onClick={() => setReviewModal(e)}
                     className="w-full text-left flex items-start gap-3 px-3 py-2.5 rounded-lg bg-card border border-amber-200 hover:border-amber-400 dark:border-amber-500/40 dark:hover:border-amber-500/70 transition-colors">
-                    {e.screenshotUrl && /^https?:\/\/.+\.(png|jpe?g|gif|webp)$/i.test(e.screenshotUrl) ? (
-                      // eslint-disable-next-line @next/next/no-img-element
-                      <img src={e.screenshotUrl} alt="" className="w-12 h-12 rounded-md object-cover border border-border shrink-0" />
-                    ) : (
-                      <div className="w-12 h-12 rounded-md bg-muted/40 flex items-center justify-center border border-border shrink-0">
-                        <Receipt size={16} className="text-muted-foreground/60" />
-                      </div>
-                    )}
+                    <ProofThumb
+                      value={e.screenshotUrl}
+                      fallback={
+                        <div className="w-12 h-12 rounded-md bg-muted/40 flex items-center justify-center border border-border shrink-0">
+                          <Receipt size={16} className="text-muted-foreground/60" />
+                        </div>
+                      }
+                    />
                     <div className="flex-1 min-w-0">
                       <div className="flex items-center gap-2 flex-wrap">
                         <Badge variant="outline" className="text-[10px]">
@@ -1382,11 +1383,7 @@ function ContentExpensesPageInner() {
                     </td>
                     <td className="px-3 py-2.5">
                       <div className="flex items-center gap-2">
-                        {e.screenshotUrl && (
-                          <a href={e.screenshotUrl} target="_blank" rel="noopener" className="text-blue-600 dark:text-blue-400 hover:text-blue-700 dark:hover:text-blue-300" title="Kanıtı aç">
-                            <ImageIcon size={11} />
-                          </a>
-                        )}
+                        <ProofIconLink value={e.screenshotUrl} />
                         {canMarkPaid && !rowWriteBlocked && (
                           <ProofUploader
                             compact
@@ -1672,7 +1669,7 @@ function ContentExpensesPageInner() {
             defaultKasaId={defaultKasaId}
             onAttachProof={canMarkPaid ? (url) => {
               updateContentExpense(reviewModal.id, { screenshotUrl: url || undefined });
-              setReviewModal({ ...reviewModal, screenshotUrl: url || undefined });
+              setReviewModal((prev) => (prev && prev.id === reviewModal.id ? { ...prev, screenshotUrl: url || undefined } : prev));
             } : undefined}
             onApprove={(note, settlement, kasaPayload) => {
               if (!assertMonthWritable(reviewModal.month, "Onay")) return;
@@ -1984,27 +1981,17 @@ function ReviewForm({
       )}
       {/* Görsel önizleme + yönetici sonradan ekleyebilir (audit log yok) */}
       {onAttachProof ? (
-        <Field label="Kanıt görseli" hint="Yayıncı göndermediyse sonradan ekleyebilirsiniz. Bu işlem loglanmaz.">
+        <Field label="Kanıt görselleri" hint="Sonradan ek görsel ekleyebilirsiniz. Bu işlem loglanmaz.">
           <ProofUploader
             value={expense.screenshotUrl ?? ""}
             onChange={onAttachProof}
             folder="expense"
+            large
             placeholder="Resim yükle veya https://... yapıştır"
           />
         </Field>
       ) : expense.screenshotUrl ? (
-        <div className="border border-border rounded-lg p-2 bg-muted/30 flex items-center justify-center max-h-72 overflow-hidden">
-          {/^https?:\/\/.+\.(png|jpe?g|gif|webp)$/i.test(expense.screenshotUrl) ? (
-            // eslint-disable-next-line @next/next/no-img-element
-            <img src={expense.screenshotUrl} alt="" className="max-h-64 object-contain" />
-          ) : (
-            <a href={expense.screenshotUrl} target="_blank" rel="noopener"
-              className="text-sm text-blue-600 inline-flex items-center gap-1.5 px-3 py-2">
-              <ExternalLink size={14} />
-              Kanıt dosyasını yeni sekmede aç
-            </a>
-          )}
-        </div>
+        <ProofGallery value={expense.screenshotUrl} large />
       ) : null}
 
       {/* Detaylar */}

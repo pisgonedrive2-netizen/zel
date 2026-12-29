@@ -7,6 +7,7 @@
  */
 import { jsPDF } from "jspdf";
 import { fmtDateTime } from "@/lib/fmt-date";
+import { parseProofs } from "@/lib/proof-list";
 import autoTableImport from "jspdf-autotable";
 
 import type { KasaTransaction, ContentExpense } from "@/store/store";
@@ -204,7 +205,7 @@ export function exportKasaMonthCsv(
     Math.round(t.feeUsd * 100) / 100,
     t.purpose,
     t.counterparty,
-    t.proof,
+    parseProofs(t.proof).join(" | "),
     t.notes,
     Math.round(t.balanceAfter * 100) / 100,
   ]);
@@ -286,7 +287,7 @@ export function exportKasaRangeCsv(
     Math.round(t.feeUsd * 100) / 100,
     t.purpose,
     t.counterparty,
-    t.proof,
+    parseProofs(t.proof).join(" | "),
     t.notes,
     Math.round(t.balanceAfter * 100) / 100,
   ]);

@@ -112,6 +112,12 @@ export function canStreamerEditExpense(e: ContentExpense): boolean {
   return s === "pending" || s === "needs_info";
 }
 
+/** Yayıncı sonradan ek kanıt ekleyebilir (onaylı kayıtlar dahil; mevcut kanıt silinemez). */
+export function canStreamerAddExpenseProof(e: ContentExpense): boolean {
+  const s = expenseReviewStatus(e);
+  return s === "pending" || s === "needs_info" || s === "approved";
+}
+
 const STREAMER_CLEARED_TAG = "[streamer_cleared]";
 
 /** Harcama mevcut kasa çıkışına bağlandı — unpay kasa hareketini silmez. */

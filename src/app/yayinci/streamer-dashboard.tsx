@@ -102,7 +102,8 @@ import Modal from "@/components/ui/modal";
 import { Field, Input, NumberInput, OptionalNumberInput, Select, Textarea, FormGrid, FormActions } from "@/components/ui/field";
 import { DateTimePicker } from "@/components/ui/date-time-picker";
 import { ProofUploader } from "@/components/proof-uploader";
-import { canStreamerDeleteExpense, canStreamerEditExpense, canStreamerSeeOwnExpense, canStreamerWithdrawExpense, expenseReviewStatus, isActiveContentExpense, isPayrollLinkedContentExpense, withStreamerClearedNotes } from "@/lib/content-expense";
+import { ProofThumb } from "@/components/proof-gallery";
+import { canStreamerAddExpenseProof, canStreamerDeleteExpense, canStreamerEditExpense, canStreamerSeeOwnExpense, canStreamerWithdrawExpense, expenseReviewStatus, isActiveContentExpense, isPayrollLinkedContentExpense, withStreamerClearedNotes } from "@/lib/content-expense";
 import { cn } from "@/lib/utils";
 import { findDuplicateBrandLink } from "@/lib/brand-link-url";
 import { canViewRamizWallet, RAMIZ_EMPLOYEE_ID } from "@/lib/ramiz-wallet-access";
@@ -240,6 +241,7 @@ function ExpenseSubmitForm({ employeeId, userId, initial, defaultDate, onSave, o
   onClose: () => void;
 }) {
   const { brands } = useStore();
+  const liveProof = useStore((s) => (initial ? s.contentExpenses.find((x) => x.id === initial.id)?.screenshotUrl : undefined));
   const today = new Date().toISOString().slice(0, 10);
   const initDate = initial?.date ?? defaultDate ?? today;
   const [selectedBrandIds, setSelectedBrandIds] = useState<string[]>(() =>
@@ -363,24 +365,45 @@ function ExpenseSubmitForm({ employeeId, userId, initial, defaultDate, onSave, o
             <OptionalNumberInput value={form.amountThb} onChange={v => set("amountThb", v)} min={0} />
           </Field>
         </FormGrid>
-        <Field label="Kanıt (Resim yükle veya URL yapıştır)" hint="Dekont/ekran görüntüsü — doğrudan resim yükleyebilir veya Gyazo/Imgur linki yapıştırabilirsin">
-          <ProofUploader
-            value={form.screenshotUrl ?? ""}
-            onChange={(v) => set("screenshotUrl", v)}
-            folder="expense"
-            placeholder="Resim dosyası yükle veya https://... yapıştır"
-            disabled={readOnly}
-          />
-        </Field>
+        {!readOnly && (
+          <Field label="Kanıt (Görsel yükle veya URL yapıştır)" hint="Dekont/ekran görüntüsü — birden fazla görsel yükleyebilir veya Gyazo/Imgur linki yapıştırabilirsin">
+            <ProofUploader
+              value={form.screenshotUrl ?? ""}
+              onChange={(v) => set("screenshotUrl", v)}
+              folder="expense"
+              placeholder="Görsel yükle veya https://... yapıştır"
+            />
+          </Field>
+        )}
         <Field label="Ek Notlar">
           <Textarea value={form.notes} onChange={e => set("notes", e.target.value)} placeholder="" />
         </Field>
       </fieldset>
       {readOnly && initial && (
+        <div className="my-4">
+          <Field
+            label="Kanıt görselleri"
+            hint={canStreamerAddExpenseProof(initial) ? "Ek görsel ekleyebilirsin; eklenenler hemen kaydedilir." : undefined}
+          >
+            <ProofUploader
+              value={liveProof ?? ""}
+              onChange={(v) => useStore.getState().updateContentExpense(initial.id, { screenshotUrl: v || undefined })}
+              folder="expense"
+              placeholder="Ek görsel yükle veya https://... yapıştır"
+              appendOnly
+              large
+              disabled={!canStreamerAddExpenseProof(initial)}
+            />
+          </Field>
+        </div>
+      )}
+      {readOnly && initial && (
         <p className="text-xs text-muted-foreground rounded-lg border border-border bg-muted/30 px-3 py-2">
           {expenseReviewStatus(initial) === "cancelled"
             ? "Geri çekildi. Aşağıdan listenden kaldırabilirsin; Orkun arşivinde kalmaya devam eder."
-            : "Bu kayıt onaylandı, reddedildi veya geri çekildi; yalnızca görüntüleyebilirsin."}
+            : canStreamerAddExpenseProof(initial)
+              ? "Bu kayıt onaylandı; yalnızca ek kanıt ekleyebilirsin."
+              : "Bu kayıt onaylandı, reddedildi veya geri çekildi; yalnızca görüntüleyebilirsin."}
         </p>
       )}
       <FormActions
@@ -4213,14 +4236,14 @@ function ExpenseRow({
   return (
     <div className="flex items-start gap-2">
       <button type="button" onClick={onEdit} className="flex-1 text-left flex items-start gap-3 px-3 py-2.5 rounded-lg border border-border hover:bg-accent/20 transition-colors">
-      {e.screenshotUrl && /^https?:\/\/.+\.(png|jpe?g|gif|webp)$/i.test(e.screenshotUrl) ? (
-        // eslint-disable-next-line @next/next/no-img-element
-        <img src={e.screenshotUrl} alt="" className="w-12 h-12 rounded-md object-cover border border-border" />
-      ) : (
-        <div className="w-12 h-12 rounded-md bg-muted/40 flex items-center justify-center border border-border shrink-0">
-          <Receipt size={16} className="text-muted-foreground/60" />
-        </div>
-      )}
+      <ProofThumb
+        value={e.screenshotUrl}
+        fallback={
+          <div className="w-12 h-12 rounded-md bg-muted/40 flex items-center justify-center border border-border shrink-0">
+            <Receipt size={16} className="text-muted-foreground/60" />
+          </div>
+        }
+      />
       <div className="flex-1 min-w-0">
         <div className="flex items-center gap-2 flex-wrap mb-1">
           <Badge variant="outline" className="text-[10px]">{e.brandName}</Badge>
@@ -4239,6 +4262,14 @@ function ExpenseRow({
       <Pencil size={11} className="text-muted-foreground/30 shrink-0 mt-1" />
       </button>
       <div className="flex flex-col gap-1 shrink-0">
+        {canStreamerAddExpenseProof(e) && (
+          <ProofUploader
+            compact
+            value={e.screenshotUrl ?? ""}
+            onChange={(v) => useStore.getState().updateContentExpense(e.id, { screenshotUrl: v || undefined })}
+            folder="expense"
+          />
+        )}
         {onWithdraw && (
           <Button
             type="button"
