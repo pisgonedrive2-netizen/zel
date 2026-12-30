@@ -6,6 +6,7 @@ import {
   type Employee,
   type SalaryExtra,
 } from "@/store/store";
+import { payrollDueForMonth } from "@/lib/payroll-view";
 
 const ramiz: Employee = {
   id: "emp-ramiz",
@@ -73,5 +74,24 @@ describe("calcPayrollPayoutDue", () => {
     };
     const due = calcPayrollPayoutDue(ramiz, "2026-05", [], mayExtras, [], [unsettled]);
     expect(due).toBe(8400);
+  });
+
+  it("bekleyen ödeme tutarı maaşa yazılı içeriği de içerir", () => {
+    const extras: SalaryExtra[] = [
+      ...mayExtras,
+      {
+        id: "se-ramiz-content",
+        employeeId: "emp-ramiz",
+        month: "2026-05",
+        amount: 6376.48,
+        description: "İçerik: Pipo · Vlog — Test",
+        type: "expense",
+        contentExpenseId: "orphan-1",
+      },
+    ];
+    expect(calcNetPayable(ramiz, "2026-05", [], extras, [])).toBe(8400);
+    expect(
+      payrollDueForMonth(ramiz, "2026-05", [], extras, [orphanPayrollExpense], []),
+    ).toBeCloseTo(14776.48, 2);
   });
 });

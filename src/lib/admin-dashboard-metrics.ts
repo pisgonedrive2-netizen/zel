@@ -9,9 +9,9 @@ import type {
   MonthPaymentStatus,
   SalaryExtra,
 } from "@/store/store";
+import { payrollDueForMonth } from "@/lib/payroll-view";
 import {
   useStore,
-  calcNetPayable,
   isPayrollActive,
   unreadNotificationCount,
   visibleNotificationsForRole,
@@ -19,7 +19,6 @@ import {
 import {
   buildPayrollPaymentLines,
   isPayrollFullyPaid,
-  sumUnpaidPayrollLines,
 } from "@/lib/payroll-lines";
 import {
   findGenelKasa,
@@ -164,26 +163,19 @@ export function computeUnpaidPayrollMetrics(
     );
     return !status?.paid;
   });
-  const unpaidPayrollTotal = unpaidEmployees.reduce((s, e) => {
-    const lines = buildPayrollPaymentLines(
-      e,
-      month,
-      advances,
-      salaryExtras,
-      contentExpenses,
-      paymentStatuses,
-    );
-    if (lines.length > 0) {
-      const unpaid = sumUnpaidPayrollLines(lines);
-      return (
-        s +
-        (unpaid > 0
-          ? unpaid
-          : calcNetPayable(e, month, advances, salaryExtras, paymentStatuses))
-      );
-    }
-    return s + calcNetPayable(e, month, advances, salaryExtras, paymentStatuses);
-  }, 0);
+  const unpaidPayrollTotal = unpaidEmployees.reduce(
+    (s, e) =>
+      s +
+      payrollDueForMonth(
+        e,
+        month,
+        advances,
+        salaryExtras,
+        contentExpenses,
+        paymentStatuses,
+      ),
+    0,
+  );
   return {
     unpaidPayrollCount: unpaidEmployees.length,
     unpaidPayrollTotal,

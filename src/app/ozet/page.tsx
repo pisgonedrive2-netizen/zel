@@ -12,6 +12,7 @@ import {
   plannedPayrollPlusApprovedContent,
   totalCashOutPaidForMonth,
 } from "@/store/store";
+import { payrollDueForMonth } from "@/lib/payroll-view";
 import { computeTronPanelMetrics } from "@/lib/kasa-tron-metrics";
 import { useAdminDashboardMetrics } from "@/lib/admin-dashboard-metrics";
 import { fmtDateShort } from "@/lib/fmt-date";
@@ -31,7 +32,6 @@ import { payrollDueCaption, payrollMonthLongTitle, paymentWindowCalendarPhrase }
 import {
   buildPayrollPaymentLines,
   isPayrollFullyPaid,
-  sumUnpaidPayrollLines,
 } from "@/lib/payroll-lines";
 import { motion } from "framer-motion";
 import {
@@ -158,21 +158,19 @@ export default function OzetPage() {
     const status = paymentStatuses.find((p) => p.employeeId === e.id && p.month === currentMonth);
     return !status?.paid;
   });
-  const bekleyenTutar = bekleyenler.reduce((s, e) => {
-    const lines = buildPayrollPaymentLines(
-      e,
-      currentMonth,
-      advances,
-      salaryExtras,
-      contentExpenses,
-      paymentStatuses,
-    );
-    if (lines.length > 0) {
-      const unpaid = sumUnpaidPayrollLines(lines);
-      return s + (unpaid > 0 ? unpaid : calcNetPayable(e, currentMonth, advances, salaryExtras, paymentStatuses));
-    }
-    return s + calcNetPayable(e, currentMonth, advances, salaryExtras, paymentStatuses);
-  }, 0);
+  const bekleyenTutar = bekleyenler.reduce(
+    (s, e) =>
+      s +
+      payrollDueForMonth(
+        e,
+        currentMonth,
+        advances,
+        salaryExtras,
+        contentExpenses,
+        paymentStatuses,
+      ),
+    0,
+  );
   const acikAvansToplam = bordrolu.reduce((s, e) => s + calcOpenAdvanceBalance(e, currentMonth, salaryExtras), 0);
 
   const kasaOzeti = useMemo(() => {
@@ -616,7 +614,14 @@ export default function OzetPage() {
             <CardContent>
               <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-2">
                 {bekleyenler.map(e => {
-                  const net = calcNetPayable(e, currentMonth, advances, salaryExtras, paymentStatuses);
+                  const net = payrollDueForMonth(
+                    e,
+                    currentMonth,
+                    advances,
+                    salaryExtras,
+                    contentExpenses,
+                    paymentStatuses,
+                  );
                   const openAdv = calcOpenAdvanceBalance(e, currentMonth, salaryExtras);
                   return (
                     <div key={e.id} className="px-3 py-2.5 rounded-lg border border-amber-200 bg-card/80 dark:border-amber-500/30 dark:bg-card/60 flex items-start gap-2.5">

@@ -1,15 +1,18 @@
-import type {
-  Advance,
-  ContentExpense,
-  Employee,
-  MonthPaymentStatus,
-  SalaryExtra,
+import {
+  calcPayrollPayoutDue,
+  totalCashOutPaidForMonth,
+  type Advance,
+  type ContentExpense,
+  type Employee,
+  type MonthPaymentStatus,
+  type SalaryExtra,
 } from "@/store/store";
 import { isPayrollActive } from "@/lib/payroll-utils";
 import {
   buildPayrollPaymentLines,
   payrollPaymentPhase,
   sumPaidPayrollLines,
+  sumUnpaidPayrollLines,
   type PayrollLineItem,
 } from "@/lib/payroll-lines";
 
@@ -52,4 +55,45 @@ export function payrollAmountDue(
     return Math.max(0, net - sumPaidPayrollLines(payrollLines));
   }
   return Math.max(0, net);
+}
+
+/** Bu ay ödenecek / kalan tutar — Maaşlar kartındaki “Net ödenecek” ile aynı. */
+export function payrollDueForMonth(
+  employee: Employee,
+  month: string,
+  advances: Advance[],
+  salaryExtras: SalaryExtra[],
+  contentExpenses: ContentExpense[],
+  paymentStatuses: MonthPaymentStatus[],
+): number {
+  const due = calcPayrollPayoutDue(
+    employee,
+    month,
+    advances,
+    salaryExtras,
+    paymentStatuses,
+    contentExpenses,
+  );
+  const lines = buildPayrollPaymentLines(
+    employee,
+    month,
+    advances,
+    salaryExtras,
+    contentExpenses,
+    paymentStatuses,
+  );
+  return payrollAmountDue(
+    due,
+    sumUnpaidPayrollLines(lines),
+    payrollPaymentPhase(lines) === "full",
+    totalCashOutPaidForMonth(
+      employee,
+      month,
+      advances,
+      salaryExtras,
+      paymentStatuses,
+      contentExpenses,
+    ),
+    lines,
+  );
 }
